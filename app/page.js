@@ -1,151 +1,139 @@
 'use client';
+import { useState, useEffect } from 'react';
+import { createClient } from '@supabase/supabase-js';
 
-import { useEffect, useState } from 'react';
-import { supabase } from '../lib/supabase';
+const supabase = createClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL,
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+);
 
-export default function MevachDashboard() {
+export default function Home() {
   const [projects, setProjects] = useState([]);
-  const [wallet, setWallet] = useState({ balance: 0, currency: 'NGN' });
-  const [newProjectName, setNewProjectName] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [statusMsg, setStatusMsg] = useState('');
+  const [name, setName] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  async function loadData() {
-    setLoading(true);
-    const { data: projectRows } = await supabase
+  useEffect(() => {
+    fetchProjects();
+  }, []);
+
+  async function fetchProjects() {
+    const { data, error } = await supabase
       .from('projects')
       .select('*')
       .order('created_at', { ascending: false });
+    if (!error && data) setProjects(data);
+  }
 
-    const { data: walletRows } = await supabase
-      .from('wallets')
-      .select('*')
-      .limit(1);
-
-    if (projectRows) setProjects(projectRows);
-    if (walletRows && walletRows.length > 0) setWallet(walletRows[0]);
+  async function createProject(e) {
+    e.preventDefault();
+    if (!name.trim()) return;
+    setLoading(true);
+    const { error } = await supabase
+      .from('projects')
+      .insert([{ name: name.trim(), status: 'running' }]);
+    if (!error) {
+      setName('');
+      await fetchProjects();
+    }
     setLoading(false);
   }
 
-  useEffect(() => {
-    loadData();
-  }, []);
-
-  async function handleCreateProject(e) {
-    e.preventDefault();
-    if (!newProjectName.trim()) return;
-    setStatusMsg('Deploying...');
-
+  async function updateStatus(id, newStatus) {
     const { error } = await supabase
       .from('projects')
-      .insert([{ name: newProjectName.trim(), status: 'running' }]);
+      .update({ status: newStatus })
+      .eq('id', id);
+    if (!error) await fetchProjects();
+  }
 
-    if (error) {
-      setStatusMsg('Error: ' + error.message);
-    } else {
-      setNewProjectName('');
-      setStatusMsg('Project deployed!');
-      loadData();
-    }
+  async function deleteProject(id) {
+    const { error } = await supabase
+      .from('projects')
+      .delete()
+      .eq('id', id);
+    if (!error) await fetchProjects();
   }
 
   return (
-    <main style={{ maxWidth: 640, margin: '0 auto', padding: '24px 16px' }}>
-      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
-        <div>
-          <h1 style={{ margin: 0, fontSize: 24, color: '#38bdf8' }}>Mevach Cloud</h1>
-          <p style={{ margin: '4px 0 0', fontSize: 13, color: '#94a3b8' }}>Cloud Hosting & PaaS Console</p>
-        </div>
-        <div style={{ background: '#131722', border: '1px solid #1e293b', padding: '10px 14px', borderRadius: 10, textAlign: 'right' }}>
-          <div style={{ fontSize: 11, color: '#94a3b8' }}>Wallet Balance</div>
-          <div style={{ fontSize: 18, fontWeight: 700, color: '#22c55e' }}>
-            {wallet.currency} {Number(wallet.balance).toLocaleString()}
-          </div>
-        </div>
-      </header>
+    <main className="min-h-screen bg-slate-950 text-white p-6">
+      <div className="max-w-2xl mx-auto space-y-8">
+        <header className="border-b border-slate-800 pb-4">
+          <h1 className="text-2xl font-bold text-emerald-400">Mevach Cloud</h1>
+          <p className="text-sm text-slate-400">Mobile-First Cloud Control Console</p>
+        </header>
 
-      <section style={{ background: '#131722', border: '1px solid #1e293b', borderRadius: 12, padding: 16, marginBottom: 24 }}>
-        <h2 style={{ margin: '0 0 12px', fontSize: 16 }}>Deploy New Project</h2>
-        <form onSubmit={handleCreateProject} style={{ display: 'flex', gap: 8 }}>
+        <form onSubmit={createProject} className="flex gap-2">
           <input
             type="text"
-            placeholder="e.g. my-api-server"
-            value={newProjectName}
-            onChange={(e) => setNewProjectName(e.target.value)}
-            style={{
-              flex: 1,
-              padding: '10px 12px',
-              borderRadius: 8,
-              border: '1px solid #334155',
-              background: '#0a0a0f',
-              color: '#fff',
-            }}
+            placeholder="New service name (e.g. api-server)"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-emerald-500"
           />
           <button
             type="submit"
-            style={{
-              padding: '10px 16px',
-              borderRadius: 8,
-              border: 'none',
-              background: '#0284c7',
-              color: '#fff',
-              fontWeight: 600,
-              cursor: 'pointer',
-            }}
+            disabled={loading}
+            className="bg-emerald-600 hover:bg-emerald-500 px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-50"
           >
-            Deploy
+            {loading ? 'Deploying...' : 'Deploy'}
           </button>
         </form>
-        {statusMsg && <p style={{ margin: '8px 0 0', fontSize: 13, color: '#38bdf8' }}>{statusMsg}</p>}
-      </section>
 
-      <section>
-        <h2 style={{ margin: '0 0 12px', fontSize: 16 }}>Active Projects ({projects.length})</h2>
-        {loading ? (
-          <p style={{ color: '#94a3b8' }}>Loading projects...</p>
-        ) : projects.length === 0 ? (
-          <p style={{ color: '#94a3b8', background: '#131722', padding: 16, borderRadius: 12 }}>
-            No projects yet. Deploy your first app above!
-          </p>
-        ) : (
-          <div style={{ display: 'grid', gap: 10 }}>
-            {projects.map((proj) => (
-              <div
-                key={proj.id}
-                style={{
-                  background: '#131722',
-                  border: '1px solid #1e293b',
-                  borderRadius: 10,
-                  padding: 14,
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                }}
-              >
-                <div>
-                  <div style={{ fontWeight: 600 }}>{proj.name}</div>
-                  <div style={{ fontSize: 12, color: '#64748b' }}>
-                    {new Date(proj.created_at).toLocaleDateString()}
+        <section className="space-y-4">
+          <h2 className="text-lg font-semibold">Active Projects ({projects.length})</h2>
+          {projects.length === 0 ? (
+            <p className="text-slate-500 text-sm">No active services yet. Deploy one above.</p>
+          ) : (
+            <div className="space-y-3">
+              {projects.map((project) => (
+                <div
+                  key={project.id}
+                  className="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                >
+                  <div>
+                    <h3 className="font-medium text-white">{project.name}</h3>
+                    <span
+                      className={`inline-block mt-1 text-xs px-2 py-0.5 rounded-full ${
+                        project.status === 'running'
+                          ? 'bg-emerald-500/20 text-emerald-400'
+                          : 'bg-amber-500/20 text-amber-400'
+                      }`}
+                    >
+                      {project.status}
+                    </span>
+                  </div>
+
+                  <div className="flex gap-2">
+                    {project.status !== 'running' ? (
+                      <button
+                        onClick={() => updateStatus(project.id, 'running')}
+                        className="bg-emerald-600/20 text-emerald-400 border border-emerald-600/40 hover:bg-emerald-600/30 px-3 py-1.5 rounded-lg text-xs font-medium"
+                      >
+                        Start
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => updateStatus(project.id, 'stopped')}
+                        className="bg-amber-600/20 text-amber-400 border border-amber-600/40 hover:bg-amber-600/30 px-3 py-1.5 rounded-lg text-xs font-medium"
+                      >
+                        Stop
+                      </button>
+                    )}
+
+                    <button
+                      onClick={() => deleteProject(project.id)}
+                      className="bg-rose-600/20 text-rose-400 border border-rose-600/40 hover:bg-rose-600/30 px-3 py-1.5 rounded-lg text-xs font-medium"
+                    >
+                      Delete
+                    </button>
                   </div>
                 </div>
-                <span
-                  style={{
-                    fontSize: 12,
-                    padding: '4px 10px',
-                    borderRadius: 999,
-                    background: 'rgba(34, 197, 94, 0.15)',
-                    color: '#22c55e',
-                    fontWeight: 600,
-                  }}
-                >
-                  ● {proj.status}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
     </main>
   );
-      }
-  
+              }
+    
